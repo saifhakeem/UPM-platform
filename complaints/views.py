@@ -341,7 +341,7 @@ def ai_suggest(request):
     """Live suggestion for the complaint form (read-only, nothing is saved)."""
     title = request.GET.get("title", "")
     description = request.GET.get("description", "")
-    if len(title) + len(description) < 8:
+    if len((title + description).strip()) < 3:
         return JsonResponse({"ready": False})
     result = ai.analyse(title, description, area=_requested_area(request))
     duplicate = result["duplicate"]

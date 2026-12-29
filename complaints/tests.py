@@ -455,3 +455,11 @@ class AiVisibilityTests(BaseCase):
     def test_form_explains_the_ai_before_writing(self):
         self.client.force_login(self.resident)
         self.assertContains(self.client.get(reverse("complaint_create")), "the AI will suggest")
+
+    def test_short_description_without_a_title_gets_a_suggestion(self):
+        self.client.force_login(self.resident)
+        url = reverse("ai_suggest")
+        data = self.client.get(url, {"title": "", "description": "fire"}).json()
+        self.assertTrue(data["ready"])
+        self.assertEqual(data["priority"], "urgent")
+        self.assertFalse(self.client.get(url, {"description": " a "}).json()["ready"])

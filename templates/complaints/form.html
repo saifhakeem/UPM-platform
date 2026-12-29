@@ -65,6 +65,7 @@
   const nearbyUrl = "{% url 'nearby' %}";
   const csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
   let timer = null;
+  let chosen = Boolean(category.value);
 
   function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
 
@@ -75,11 +76,15 @@
       const data = await res.json();
       if (!data.ready) { text.textContent = hint; dup.classList.add('d-none'); return; }
       let html = '';
-      if (data.category) html += 'Suggested category: <strong>' + esc(data.category) + '</strong>. ';
+      html += data.category ? 'Suggested category: <strong>' + esc(data.category) + '</strong>. '
+        : 'The AI is not sure about the category, so please choose one. ';
       html += 'Suggested priority: <strong>' + esc(data.priority) + '</strong>.';
       if (data.summary) html += '<br><span class="text-muted">Summary: ' + esc(data.summary) + '</span>';
       text.innerHTML = html;
-      if (data.category_id && !category.value) { category.value = data.category_id; showNearby(); }  // pre-fill, still editable
+      // Follow the AI until the resident chooses a category
+      if (data.category_id && !chosen && category.value !== String(data.category_id)) {
+        category.value = data.category_id; showNearby();
+      }
       if (data.duplicate) {
         dup.innerHTML = 'Similar open complaint: <a href="' + data.duplicate.url + '" target="_blank">' +
           esc(data.duplicate.reference) + ' - ' + esc(data.duplicate.title) + '</a>. Open it and join it if you have the same problem.';
@@ -125,10 +130,10 @@
     form.appendChild(token); document.body.appendChild(form); form.submit();
   });
   area.addEventListener('change', function () { showNearby(); schedule(); });
-  category.addEventListener('change', showNearby);
+  category.addEventListener('change', function () { chosen = Boolean(category.value); showNearby(); });
   showNearby();
 
-  function schedule() { clearTimeout(timer); timer = setTimeout(suggest, 600); }
+  function schedule() { clearTimeout(timer); timer = setTimeout(suggest, 400); }
   title.addEventListener('input', schedule);
   desc.addEventListener('input', schedule);
 
