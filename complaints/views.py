@@ -8,7 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.files.base import ContentFile
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
+from django.db.models import Case, Count, IntegerField, Q, Value, When
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -51,6 +51,23 @@ def _save_photos(complaint, photos):
         ComplaintPhoto.objects.create(
             complaint=complaint, image=ContentFile(output.getvalue(), name=f"{uuid4().hex}.jpg")
         )
+
+
+def _most_urgent_first(complaints):
+    """Open complaints first, then by priority, then the newest."""
+    ranks = {"urgent": 0, "high": 1, "medium": 2, "low": 3}
+    return complaints.annotate(
+        closed=Case(
+            When(status__in=[Complaint.Status.RESOLVED, Complaint.Status.REJECTED], then=Value(1)),
+            default=Value(0),
+            output_field=IntegerField(),
+        ),
+        priority_rank=Case(
+            *[When(priority=name, then=Value(rank)) for name, rank in ranks.items()],
+            default=Value(4),
+            output_field=IntegerField(),
+        ),
+    ).order_by("closed", "priority_rank", "-created_at", "-pk")
 
 
 # ------------------------------------------------------------------ public
@@ -290,7 +307,7 @@ def admin_dashboard(request):
         for r in category_rows
     ]
 
-    page = Paginator(complaints, 15).get_page(request.GET.get("page"))
+    page = Paginator(_most_urgent_first(complaints), 15).get_page(request.GET.get("page"))
     params = request.GET.copy()
     params.pop("page", None)
 

@@ -1,3 +1,4 @@
+from datetime import timedelta
 from io import BytesIO, StringIO
 from tempfile import TemporaryDirectory
 
@@ -6,6 +7,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from PIL import Image
 
@@ -304,3 +306,28 @@ class PublicWebsiteTests(BaseCase):
     def test_public_copy_never_uses_default_passwords(self):
         with self.assertRaises(CommandError):
             call_command("seed_demo", stdout=StringIO())
+
+
+class AdminOrderTests(BaseCase):
+    def add(self, title, priority, status, days_ago):
+        c = Complaint.objects.create(
+            user=self.resident, category=self.facilities, title=title, description="text",
+            priority=priority, status=status,
+        )
+        Complaint.objects.filter(pk=c.pk).update(
+            created_at=timezone.now() - timedelta(days=days_ago)
+        )
+
+    def test_open_urgent_complaints_come_first_whatever_the_date(self):
+        self.add("new low", "low", "submitted", 0)
+        self.add("old urgent", "urgent", "submitted", 30)
+        self.add("resolved urgent", "urgent", "resolved", 0)
+        self.add("newer urgent", "urgent", "in_review", 5)
+        self.add("high", "high", "submitted", 1)
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse("admin_dashboard"))
+        self.assertEqual(
+            [c.title for c in response.context["page"]],
+            ["newer urgent", "old urgent", "high", "new low", "resolved urgent"],
+        )
+        self.assertContains(response, "table-danger", count=2)
