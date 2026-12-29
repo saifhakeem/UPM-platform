@@ -13,7 +13,7 @@ from PIL import Image
 
 from . import ai
 from .classifier import predict_category, read_posts, training_examples
-from .models import AdminResponse, Category, Complaint
+from .models import AdminResponse, Area, Category, Complaint, Support
 
 User = get_user_model()
 
@@ -79,6 +79,7 @@ class ComplaintTests(BaseCase):
         resp = self.client.post(reverse("complaint_create"), {
             "title": "Broken light at block C",
             "category": self.facilities.pk,
+            "area": Area.objects.get(name="Other").pk,
             "location": "Block C",
             "description": "The corridor light is broken and it is unsafe at night.",
             "is_public": "on",
@@ -251,7 +252,12 @@ class PublicWebsiteTests(BaseCase):
     }
 
     def post(self, **extra):
-        data = {**self.text, "category": self.facilities.pk, **extra}
+        data = {
+            **self.text,
+            "category": self.facilities.pk,
+            "area": Area.objects.get(name="Main Library").pk,
+            **extra,
+        }
         return self.client.post(reverse("complaint_create"), data)
 
     def test_private_complaint_is_not_shown_as_similar(self):
@@ -331,3 +337,100 @@ class AdminOrderTests(BaseCase):
             ["newer urgent", "old urgent", "high", "new low", "resolved urgent"],
         )
         self.assertContains(response, "table-danger", count=2)
+
+
+class AreaTests(BaseCase):
+    def setUp(self):
+        super().setUp()
+        self.library = Area.objects.get(name="Main Library")
+        self.college = Area.objects.get(name="College 12")
+
+    def add(self, title="Lamp is broken", user=None, area=None, **extra):
+        values = {"category": self.facilities, "description": "text", **extra}
+        return Complaint.objects.create(
+            user=user or self.other, title=title, area=area or self.library, **values
+        )
+
+    def nearby(self, **params):
+        params = {"area": self.library.pk, **params}
+        return self.client.get(reverse("nearby"), params).json()
+
+    def test_nearby_shows_open_posts_of_that_area_only(self):
+        self.add("wifi", category=self.it)
+        self.add("lamp")
+        self.add("in college", area=self.college)
+        self.add("done", status="resolved")
+        self.add("secret", is_public=False)
+        self.add("my secret", user=self.resident, is_public=False)
+        self.client.force_login(self.resident)
+        data = self.nearby(category=self.facilities.pk)
+        titles = [item["title"] for item in data["items"]]
+        self.assertEqual(data["total"], 3)
+        self.assertEqual(set(titles), {"wifi", "lamp", "my secret"})
+        self.assertEqual(titles[-1], "wifi")  # the same category comes first
+
+    def test_nearby_is_empty_for_other_or_wrong_area(self):
+        other = Area.objects.get(name="Other")
+        self.add(area=other)
+        self.client.force_login(self.resident)
+        for value in (other.pk, "", "x", 9999):
+            self.assertEqual(self.nearby(area=value)["total"], 0)
+
+    def test_resident_joins_once_and_can_leave(self):
+        c = self.add()
+        url = reverse("support_toggle", args=[c.pk])
+        self.client.force_login(self.resident)
+        self.client.post(url)
+        self.client.post(url)
+        self.assertEqual(c.supports.count(), 1)
+        item = self.nearby()["items"][0]
+        self.assertEqual((item["affected"], item["state"]), (2, "joined"))
+        self.assertContains(self.client.get(reverse("user_dashboard")), "Problems I also have")
+        self.assertContains(self.client.get(c.get_absolute_url()), "2 residents have this problem")
+        self.client.post(url, {"action": "leave"})
+        self.assertEqual(c.supports.count(), 0)
+
+    def test_who_cannot_join(self):
+        self.client.force_login(self.resident)
+        blocked = [
+            self.add(user=self.resident),
+            self.add(is_public=False),
+            self.add(status="resolved"),
+        ]
+        for c in blocked:
+            response = self.client.post(reverse("support_toggle", args=[c.pk]))
+            self.assertEqual(response.status_code, 403)
+        self.assertEqual(Support.objects.count(), 0)
+
+    def test_owner_cannot_delete_a_post_that_others_joined(self):
+        c = self.add(user=self.resident)
+        Support.objects.create(complaint=c, user=self.other)
+        self.client.force_login(self.resident)
+        self.client.post(reverse("complaint_delete", args=[c.pk]))
+        self.assertTrue(Complaint.objects.filter(pk=c.pk).exists())
+
+    def test_admin_sees_most_affected_first_and_filters_by_area(self):
+        busy = self.add("busy")
+        self.add("new")
+        self.add("college", area=self.college)
+        Support.objects.create(complaint=busy, user=self.resident)
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse("admin_dashboard"), {"area": self.library.pk})
+        rows = [(c.title, c.affected) for c in page.context["page"]]
+        self.assertEqual(rows, [("busy", 2), ("new", 1)])
+
+    def test_same_words_in_another_area_are_not_a_duplicate(self):
+        text = {"title": "Corridor light broken", "description": "The corridor light is broken"}
+        self.add(title=text["title"], description=text["description"])
+        same = ai.find_duplicate(**text, area=self.library)
+        far = ai.find_duplicate(**text, area=self.college)
+        self.assertIsNotNone(same)
+        self.assertIsNone(far)
+
+    def test_area_is_required(self):
+        self.client.force_login(self.resident)
+        response = self.client.post(
+            reverse("complaint_create"),
+            {"title": "x", "description": "y", "category": self.it.pk},
+        )
+        self.assertIn("area", response.context["form"].errors)

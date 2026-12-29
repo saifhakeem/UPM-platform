@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 
 from complaints import ai
-from complaints.models import AdminResponse, Category, Comment, Complaint
+from complaints.models import AdminResponse, Area, Category, Comment, Complaint
 
 User = get_user_model()
 
@@ -40,16 +40,16 @@ CATEGORIES = {
 DEMO_COMPLAINTS = [
     ("ali", "Broken light in Kolej corridor",
      "The corridor light on level 2 has been broken for a week. It is very dark at night and unsafe to walk.",
-     "Kolej 12, Level 2", Complaint.Status.IN_REVIEW),
+     "College 12", "Level 2", Complaint.Status.IN_REVIEW),
     ("siti", "Wi-Fi very slow at the library",
      "The internet in the library is extremely slow during the afternoon. Online submissions keep failing.",
-     "Main Library", Complaint.Status.SUBMITTED),
+     "Main Library", "", Complaint.Status.SUBMITTED),
     ("ali", "Rubbish not collected near cafe",
      "Rubbish bins near the cafe overflow and there is a bad smell. Cockroaches are appearing.",
-     "Cafe Fakulti", Complaint.Status.RESOLVED),
+     "Faculty Cafe", "", Complaint.Status.RESOLVED),
     ("siti", "Suggestion: more bicycle racks",
      "I would like to suggest adding more bicycle racks near the lecture halls to encourage cycling.",
-     "Dewan Kuliah", Complaint.Status.SUBMITTED),
+     "Lecture Halls", "", Complaint.Status.SUBMITTED),
 ]
 
 
@@ -91,12 +91,14 @@ class Command(BaseCommand):
             residents[username] = user
 
         if not Complaint.objects.exists():
-            for username, title, description, location, status in DEMO_COMPLAINTS:
-                result = ai.analyse(title, description)
+            for username, title, description, area_name, location, status in DEMO_COMPLAINTS:
+                area = Area.objects.filter(name=area_name).first()
+                result = ai.analyse(title, description, area=area)
                 complaint = Complaint.objects.create(
                     user=residents[username],
                     title=title,
                     description=description,
+                    area=area,
                     location=location,
                     category=result["category"] or Category.objects.get(name="Other"),
                     priority=result["priority"],

@@ -23,6 +23,21 @@ class Category(models.Model):
         return [k.strip().lower() for k in self.keywords.split(",") if k.strip()]
 
 
+class Area(models.Model):
+    """A place that residents pick from a list, so posts about one place stay together."""
+
+    OTHER = "Other"
+
+    name = models.CharField(max_length=80, unique=True)
+    position = models.PositiveSmallIntegerField(default=50, help_text="Smaller numbers come first.")
+
+    class Meta:
+        ordering = ["position", "name"]
+
+    def __str__(self):
+        return self.name
+
+
 class Complaint(models.Model):
     class Status(models.TextChoices):
         SUBMITTED = "submitted", "Submitted"
@@ -42,6 +57,9 @@ class Complaint(models.Model):
     title = models.CharField(max_length=200)
     description = models.TextField()
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="complaints")
+    area = models.ForeignKey(
+        Area, null=True, blank=True, on_delete=models.PROTECT, related_name="complaints"
+    )
     location = models.CharField(max_length=200, blank=True)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.SUBMITTED)
     priority = models.CharField(max_length=8, choices=Priority.choices, default=Priority.MEDIUM)
@@ -94,8 +112,36 @@ class Complaint(models.Model):
         }.get(self.priority, "secondary")
 
     @property
+    def is_open(self):
+        return self.status in (self.Status.SUBMITTED, self.Status.IN_REVIEW)
+
+    @property
+    def place(self):
+        """The area and the exact place, for example 'Main Library, Level 2'."""
+        area = self.area.name if self.area and self.area.name != Area.OTHER else ""
+        return ", ".join(part for part in (area, self.location) if part)
+
+    @property
     def is_editable_by_owner(self):
         return self.status == self.Status.SUBMITTED
+
+
+class Support(models.Model):
+    """Another resident who has the same problem as an existing complaint."""
+
+    complaint = models.ForeignKey(Complaint, on_delete=models.CASCADE, related_name="supports")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="supports"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["complaint", "user"], name="one_support_per_resident")
+        ]
+
+    def __str__(self):
+        return f"{self.user} also has {self.complaint.reference}"
 
 
 class ComplaintPhoto(models.Model):

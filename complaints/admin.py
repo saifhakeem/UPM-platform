@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AdminResponse, Category, Comment, Complaint, ComplaintPhoto
+from .models import AdminResponse, Area, Category, Comment, Complaint, ComplaintPhoto
 
 
 class PhotoInline(admin.TabularInline):
@@ -27,3 +27,9 @@ class CategoryAdmin(admin.ModelAdmin):
 
 
 admin.site.register(Comment)
+
+
+@admin.register(Area)
+class AreaAdmin(admin.ModelAdmin):
+    list_display = ("name", "position")
+    list_editable = ("position",)

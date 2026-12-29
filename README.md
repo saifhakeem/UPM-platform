@@ -36,6 +36,11 @@ The classifier learns from `training_posts.csv` and never sees the test posts.
 - Colours are defined once as CSS variables at the top of `static/css/upm.css`
   (UPM identity: red, grey, white). Replace the hex values there if you have the official codes.
 
+## Areas and repeated problems
+- A resident picks an area from a list. The form then shows the open complaints in that area.
+- "I have the same problem" joins an existing complaint, so the same problem is not sent twice.
+- The admin sees how many residents have each problem. New areas can be added at `/admin/`.
+
 ## Structure
 - `accounts/` custom User (role: resident / admin), registration, login, profile page, password change, role-based redirect, tests
 - `complaints/` models (Category, Complaint, ComplaintPhoto, Comment, AdminResponse), forms, views,

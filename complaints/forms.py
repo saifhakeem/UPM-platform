@@ -2,7 +2,7 @@ from django import forms
 
 from accounts.forms import style_fields
 
-from .models import Category, Complaint, Comment
+from .models import Area, Category, Complaint, Comment
 
 MAX_PHOTOS = 5
 MAX_PHOTO_MB = 5
@@ -35,17 +35,23 @@ class ComplaintForm(forms.ModelForm):
 
     class Meta:
         model = Complaint
-        fields = ["title", "category", "location", "description", "is_public"]
-        labels = {"is_public": "Share with the community (others can see and comment)"}
+        fields = ["title", "category", "area", "location", "description", "is_public"]
+        labels = {
+            "area": "Area",
+            "location": "Exact place",
+            "is_public": "Share with the community (others can see and comment)",
+        }
         widgets = {"description": forms.Textarea(attrs={"rows": 5})}
 
     def __init__(self, *args, existing_photos=0, **kwargs):
         super().__init__(*args, **kwargs)
         self.existing_photos = existing_photos
         self.fields["title"].widget.attrs["placeholder"] = "Short summary, e.g. Broken light at Block C"
-        self.fields["location"].widget.attrs["placeholder"] = "e.g. Kolej 12, Level 2 corridor"
+        self.fields["location"].widget.attrs["placeholder"] = "e.g. Level 2 corridor"
         self.fields["description"].widget.attrs["placeholder"] = "What happened? Since when? Who is affected?"
         self.fields["category"].empty_label = "Choose a category…"
+        self.fields["area"].empty_label = "Choose an area…"
+        self.fields["area"].required = True
         style_fields(self)
 
     def clean_photos(self):
@@ -96,6 +102,9 @@ class AdminFilterForm(forms.Form):
     status = forms.ChoiceField(required=False, choices=[("", "All statuses")] + Complaint.Status.choices)
     category = forms.ModelChoiceField(
         required=False, queryset=Category.objects.all(), empty_label="All categories"
+    )
+    area = forms.ModelChoiceField(
+        required=False, queryset=Area.objects.all(), empty_label="All areas"
     )
     priority = forms.ChoiceField(required=False, choices=[("", "All priorities")] + Complaint.Priority.choices)
     date_from = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}), label="From")

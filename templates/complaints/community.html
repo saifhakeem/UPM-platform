@@ -10,10 +10,10 @@
         <div>
           <span class="ref">{{ c.reference }}</span>
           <div class="fw-bold">{{ c.title }}</div>
-          <div class="text-muted small">{{ c.category }} &middot; by {{ c.user.display_name }} &middot; {{ c.created_at|date:"d M Y" }}</div>
+          <div class="text-muted small">{{ c.category }}{% if c.place %} &middot; {{ c.place }}{% endif %} &middot; by {{ c.user.display_name }} &middot; {{ c.created_at|date:"d M Y" }}</div>
         </div>
         <div class="text-end">{% include "partials/badges.html" %}
-          <div class="small text-muted mt-1"><i class="bi bi-chat-dots"></i> {{ c.comment_count }}</div></div>
+          <div class="small text-muted mt-1"><i class="bi bi-people"></i> {{ c.affected }} &nbsp; <i class="bi bi-chat-dots"></i> {{ c.comment_count }}</div></div>
       </div>
     </div>
   </a>

@@ -20,7 +20,7 @@ from accounts.decorators import admin_required
 
 from . import ai
 from .forms import AdminFilterForm, AdminResponseForm, CommentForm, ComplaintForm, MAX_PHOTOS
-from .models import AdminResponse, Comment, Complaint, ComplaintPhoto
+from .models import AdminResponse, Area, Comment, Complaint, ComplaintPhoto, Support
 
 
 def _can_view(user, complaint):
@@ -28,12 +28,19 @@ def _can_view(user, complaint):
 
 
 def _apply_ai(complaint):
-    result = ai.analyse(complaint.title, complaint.description, exclude_pk=complaint.pk)
+    result = ai.analyse(
+        complaint.title, complaint.description, exclude_pk=complaint.pk, area=complaint.area
+    )
     complaint.ai_category = result["category"]
     complaint.ai_priority = result["priority"]
     complaint.ai_summary = result["summary"]
     complaint.possible_duplicate_of = result["duplicate"]
     return result
+
+
+def _with_affected(complaints):
+    """Add the number of affected residents: the author and everyone with the same problem."""
+    return complaints.annotate(affected=Count("supports", distinct=True) + 1)
 
 
 def _over_limit(queryset, limit):
@@ -54,7 +61,7 @@ def _save_photos(complaint, photos):
 
 
 def _most_urgent_first(complaints):
-    """Open complaints first, then by priority, then the newest."""
+    """Open first, then by priority, then the most affected residents, then the newest."""
     ranks = {"urgent": 0, "high": 1, "medium": 2, "low": 3}
     return complaints.annotate(
         closed=Case(
@@ -67,7 +74,7 @@ def _most_urgent_first(complaints):
             default=Value(4),
             output_field=IntegerField(),
         ),
-    ).order_by("closed", "priority_rank", "-created_at", "-pk")
+    ).order_by("closed", "priority_rank", "-affected", "-created_at", "-pk")
 
 
 # ------------------------------------------------------------------ public
@@ -96,16 +103,30 @@ def user_dashboard(request):
         ).count(),
         "resolved": complaints.filter(status=Complaint.Status.RESOLVED).count(),
     }
-    return render(request, "complaints/user_dashboard.html", {"complaints": complaints, "counts": counts})
+    supported_ids = Support.objects.filter(user=request.user).values("complaint_id")
+    supported = _with_affected(
+        Complaint.objects.filter(pk__in=supported_ids, is_public=True)
+    ).order_by("-created_at")
+    return render(
+        request,
+        "complaints/user_dashboard.html",
+        {
+            "complaints": complaints,
+            "counts": counts,
+            "supported": supported.select_related("category", "area"),
+        },
+    )
 
 
 @login_required
 def community(request):
     qs = (
         Complaint.objects.filter(is_public=True)
-        .select_related("category", "user")
+        .select_related("category", "user", "area")
         .annotate(comment_count=Count("comments", distinct=True))
+        .order_by("-created_at")
     )
+    qs = _with_affected(qs)
     page = Paginator(qs, 10).get_page(request.GET.get("page"))
     return render(request, "complaints/community.html", {"page": page})
 
@@ -165,6 +186,9 @@ def complaint_delete(request, pk):
     complaint = get_object_or_404(Complaint, pk=pk, user=request.user)
     if not complaint.is_editable_by_owner:
         raise PermissionDenied
+    if complaint.supports.exists():
+        messages.error(request, "Other residents have the same problem, so you can't delete this complaint.")
+        return redirect(complaint)
     complaint.delete()
     messages.success(request, "Complaint deleted.")
     return redirect("user_dashboard")
@@ -173,7 +197,9 @@ def complaint_delete(request, pk):
 @login_required
 def complaint_detail(request, pk):
     complaint = get_object_or_404(
-        Complaint.objects.select_related("category", "user", "ai_category", "possible_duplicate_of")
+        Complaint.objects.select_related(
+            "category", "user", "area", "ai_category", "possible_duplicate_of"
+        )
         .prefetch_related("photos", "comments__author", "responses__admin"),
         pk=pk,
     )
@@ -181,6 +207,9 @@ def complaint_detail(request, pk):
         raise PermissionDenied
     context = {
         "complaint": complaint,
+        "affected": complaint.supports.count() + 1,
+        "has_supported": complaint.supports.filter(user=request.user).exists(),
+        "can_support": _can_support(request.user, complaint),
         "comment_form": CommentForm(),
         "response_form": (
             AdminResponseForm(
@@ -231,6 +260,81 @@ def comment_delete(request, pk):
     return redirect(complaint)
 
 
+def _can_support(user, complaint):
+    return (
+        complaint.is_open
+        and complaint.is_public
+        and complaint.user_id != user.id
+        and not user.is_platform_admin
+    )
+
+
+@login_required
+@require_POST
+def support_toggle(request, pk):
+    """Join or leave an existing complaint. This replaces a second complaint."""
+    complaint = get_object_or_404(Complaint, pk=pk)
+    if not _can_support(request.user, complaint):
+        raise PermissionDenied
+    if request.POST.get("action") == "leave":
+        Support.objects.filter(complaint=complaint, user=request.user).delete()
+        messages.success(request, "You left this complaint.")
+    else:
+        Support.objects.get_or_create(complaint=complaint, user=request.user)
+        messages.success(
+            request, f"Added. You can follow {complaint.reference} on your My complaints page."
+        )
+    return redirect(complaint)
+
+
+def _requested_area(request):
+    value = request.GET.get("area", "")
+    return Area.objects.filter(pk=value).first() if value.isdigit() else None
+
+
+@login_required
+def nearby(request):
+    """Open complaints in one area, for the complaint form."""
+    area = _requested_area(request)
+    if area is None or area.name == Area.OTHER:
+        return JsonResponse({"total": 0, "items": []})
+    complaints = _with_affected(
+        Complaint.objects.filter(
+            area=area, status__in=[Complaint.Status.SUBMITTED, Complaint.Status.IN_REVIEW]
+        ).filter(Q(is_public=True) | Q(user=request.user))
+    ).select_related("category", "area")
+    exclude = request.GET.get("exclude", "")
+    if exclude.isdigit():
+        complaints = complaints.exclude(pk=exclude)
+    category = request.GET.get("category", "")
+    same_category = Case(
+        When(category_id=int(category) if category.isdigit() else 0, then=Value(0)),
+        default=Value(1),
+        output_field=IntegerField(),
+    )
+    complaints = complaints.annotate(other_category=same_category)
+    joined = set(Support.objects.filter(user=request.user).values_list("complaint_id", flat=True))
+    items = [
+        {
+            "reference": c.reference,
+            "title": c.title,
+            "place": c.place,
+            "category": c.category.name,
+            "status": c.get_status_display(),
+            "affected": c.affected,
+            "url": c.get_absolute_url(),
+            "support_url": reverse("support_toggle", args=[c.pk]),
+            "state": (
+                "joined" if c.pk in joined
+                else "open" if _can_support(request.user, c)
+                else "own"
+            ),
+        }
+        for c in complaints.order_by("other_category", "-affected", "-created_at")[:5]
+    ]
+    return JsonResponse({"total": complaints.count(), "items": items})
+
+
 @login_required
 def ai_suggest(request):
     """Live suggestion for the complaint form (read-only, nothing is saved)."""
@@ -238,7 +342,7 @@ def ai_suggest(request):
     description = request.GET.get("description", "")
     if len(title) + len(description) < 8:
         return JsonResponse({"ready": False})
-    result = ai.analyse(title, description)
+    result = ai.analyse(title, description, area=_requested_area(request))
     duplicate = result["duplicate"]
     if duplicate and not _can_view(request.user, duplicate):
         duplicate = None  # never show the title of someone else's private complaint
@@ -262,8 +366,10 @@ def ai_suggest(request):
 @admin_required
 def admin_dashboard(request):
     form = AdminFilterForm(request.GET or None)
-    complaints = Complaint.objects.select_related("category", "user").annotate(
-        comment_count=Count("comments", distinct=True)
+    complaints = _with_affected(
+        Complaint.objects.select_related("category", "user", "area").annotate(
+            comment_count=Count("comments", distinct=True)
+        )
     )
 
     if form.is_valid():
@@ -279,6 +385,8 @@ def admin_dashboard(request):
             complaints = complaints.filter(status=data["status"])
         if data["category"]:
             complaints = complaints.filter(category=data["category"])
+        if data["area"]:
+            complaints = complaints.filter(area=data["area"])
         if data["priority"]:
             complaints = complaints.filter(priority=data["priority"])
         if data["date_from"]:

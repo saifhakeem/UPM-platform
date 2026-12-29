@@ -9,10 +9,13 @@ can always override the result.
 import re
 from datetime import timedelta
 
+from django.db.models import Q
 from django.utils import timezone
 
 from .classifier import predict_category
-from .models import Category, Complaint
+from .models import Area, Category, Complaint
+
+SAME_AREA_BOOST = 1.6  # two posts about one place need fewer words in common
 
 URGENT_WORDS = [
     "fire", "injur", "danger", "emergency", "flood", "accident", "electric shock",
@@ -78,7 +81,10 @@ def summarise(description, limit=140):
     return first if len(first) <= limit else first[: limit - 1].rstrip() + "…"
 
 
-def find_duplicate(title, description, category=None, exclude_pk=None, threshold=0.5):
+def find_duplicate(
+    title, description, category=None, exclude_pk=None, threshold=0.5, area=None
+):
+    """Find the most similar open post. The same area needs fewer words in common."""
     tokens = _tokens(f"{title} {description}")
     if len(tokens) < 3:
         return None
@@ -90,23 +96,30 @@ def find_duplicate(title, description, category=None, exclude_pk=None, threshold
         qs = qs.filter(category=category)
     if exclude_pk:
         qs = qs.exclude(pk=exclude_pk)
+    if area is not None and area.name == Area.OTHER:
+        area = None  # "Other" says nothing about the place
+    if area is not None:
+        # A broken light in the library is not the same problem as one in the college.
+        qs = qs.filter(Q(area=area) | Q(area=None) | Q(area__name=Area.OTHER))
     best, best_score = None, 0.0
     for other in qs[:200]:
         other_tokens = _tokens(f"{other.title} {other.description}")
         if not other_tokens:
             continue
         score = len(tokens & other_tokens) / len(tokens | other_tokens)
+        if area is not None and other.area_id == area.pk:
+            score *= SAME_AREA_BOOST
         if score > best_score:
             best, best_score = other, score
     return best if best_score >= threshold else None
 
 
-def analyse(title, description, exclude_pk=None):
+def analyse(title, description, exclude_pk=None, area=None):
     text = _text(title, description)
     category = suggest_category(text)
     return {
         "category": category,
         "priority": suggest_priority(text),
         "summary": summarise(description or title),
-        "duplicate": find_duplicate(title, description, category, exclude_pk),
+        "duplicate": find_duplicate(title, description, category, exclude_pk, area=area),
     }

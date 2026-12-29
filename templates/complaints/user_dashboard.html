@@ -36,4 +36,22 @@
     <div><a class="btn btn-primary" href="{% url 'complaint_create' %}">Submit your first complaint</a></div>
   </div>
 {% endfor %}
+
+{% if supported %}
+<h2 class="h5 mt-5 mb-3">Problems I also have</h2>
+{% for c in supported %}
+  <a class="text-decoration-none text-reset" href="{{ c.get_absolute_url }}">
+    <div class="card complaint-row p-3 mb-3">
+      <div class="d-flex flex-wrap justify-content-between gap-2">
+        <div>
+          <span class="ref">{{ c.reference }}</span>
+          <div class="fw-bold">{{ c.title }}</div>
+          <div class="text-muted small">{{ c.category }}{% if c.place %} &middot; {{ c.place }}{% endif %} &middot; {{ c.affected }} residents</div>
+        </div>
+        <div class="text-end">{% include "partials/badges.html" %}</div>
+      </div>
+    </div>
+  </a>
+{% endfor %}
+{% endif %}
 {% endblock %}

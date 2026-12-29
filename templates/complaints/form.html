@@ -10,8 +10,15 @@
         {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors.0 }}</div>{% endif %}
         {% include "partials/field.html" with field=form.title %}
         <div class="row">
-          <div class="col-md-6">{% include "partials/field.html" with field=form.category %}</div>
+          <div class="col-md-6">{% include "partials/field.html" with field=form.area %}</div>
           <div class="col-md-6">{% include "partials/field.html" with field=form.location %}</div>
+          <div class="col-12">{% include "partials/field.html" with field=form.category %}</div>
+        </div>
+
+        <div id="nearby-box" class="alert alert-warning d-none" aria-live="polite">
+          <div class="fw-semibold mb-1"><i class="bi bi-geo-alt"></i> <span id="nearby-title"></span></div>
+          <div class="small mb-2">Is your problem already here? Join it, so you don't need to send a new complaint.</div>
+          <div id="nearby-list"></div>
         </div>
         {% include "partials/field.html" with field=form.description %}
 
@@ -53,13 +60,16 @@
   const box = document.getElementById('ai-box');
   const text = document.getElementById('ai-text');
   const dup = document.getElementById('ai-dup');
+  const area = document.getElementById('id_area');
   const url = "{% url 'ai_suggest' %}";
+  const nearbyUrl = "{% url 'nearby' %}";
+  const csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
   let timer = null;
 
   function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
 
   async function suggest() {
-    const q = new URLSearchParams({ title: title.value, description: desc.value });
+    const q = new URLSearchParams({ title: title.value, description: desc.value, area: area.value });
     try {
       const res = await fetch(url + '?' + q.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
       const data = await res.json();
@@ -69,15 +79,55 @@
       html += 'Suggested priority: <strong>' + esc(data.priority) + '</strong>.';
       if (data.summary) html += '<br><span class="text-muted">Summary: ' + esc(data.summary) + '</span>';
       text.innerHTML = html;
-      if (data.category_id && !category.value) category.value = data.category_id;  // pre-fill, still editable
+      if (data.category_id && !category.value) { category.value = data.category_id; showNearby(); }  // pre-fill, still editable
       if (data.duplicate) {
         dup.innerHTML = 'Similar open complaint: <a href="' + data.duplicate.url + '" target="_blank">' +
-          esc(data.duplicate.reference) + ' - ' + esc(data.duplicate.title) + '</a>. You may comment there instead.';
+          esc(data.duplicate.reference) + ' - ' + esc(data.duplicate.title) + '</a>. Open it and join it if you have the same problem.';
         dup.classList.remove('d-none');
       } else { dup.classList.add('d-none'); }
       box.classList.remove('d-none');
     } catch (e) { /* assistant is optional; ignore network errors */ }
   }
+  // Open complaints in the chosen area
+  const nearbyBox = document.getElementById('nearby-box');
+  const nearbyTitle = document.getElementById('nearby-title');
+  const nearbyList = document.getElementById('nearby-list');
+
+  function nearbyRow(c) {
+    const people = c.affected === 1 ? '1 resident' : c.affected + ' residents';
+    let action = '<span class="small text-muted">Your complaint</span>';
+    if (c.state === 'joined') action = '<span class="badge text-bg-success">You joined</span>';
+    if (c.state === 'open') action = '<button type="button" class="btn btn-sm btn-primary" data-join="' + esc(c.support_url) + '">I have the same problem</button>';
+    return '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 bg-white rounded p-2 mb-2">' +
+      '<div><a class="fw-semibold" target="_blank" href="' + esc(c.url) + '">' + esc(c.reference) + ' - ' + esc(c.title) + '</a>' +
+      '<div class="small text-muted">' + esc(c.place) + ' &middot; ' + esc(c.category) + ' &middot; ' + esc(c.status) + ' &middot; ' + people + '</div></div>' + action + '</div>';
+  }
+
+  async function showNearby() {
+    if (!area.value) { nearbyBox.classList.add('d-none'); return; }
+    const q = new URLSearchParams({ area: area.value, category: category.value, exclude: "{{ complaint.pk|default:'' }}" });
+    try {
+      const data = await (await fetch(nearbyUrl + '?' + q.toString())).json();
+      if (!data.total) { nearbyBox.classList.add('d-none'); return; }
+      const name = area.options[area.selectedIndex].text;
+      nearbyTitle.textContent = data.total === 1 ? '1 open complaint in ' + name : data.total + ' open complaints in ' + name;
+      nearbyList.innerHTML = data.items.map(nearbyRow).join('');
+      nearbyBox.classList.remove('d-none');
+    } catch (e) { /* the list is optional; ignore network errors */ }
+  }
+  nearbyList.addEventListener('click', function (event) {
+    const button = event.target.closest('[data-join]');
+    if (!button) return;
+    const form = document.createElement('form');
+    form.method = 'post'; form.action = button.dataset.join;
+    const token = document.createElement('input');
+    token.type = 'hidden'; token.name = 'csrfmiddlewaretoken'; token.value = csrf;
+    form.appendChild(token); document.body.appendChild(form); form.submit();
+  });
+  area.addEventListener('change', function () { showNearby(); schedule(); });
+  category.addEventListener('change', showNearby);
+  showNearby();
+
   function schedule() { clearTimeout(timer); timer = setTimeout(suggest, 600); }
   title.addEventListener('input', schedule);
   desc.addEventListener('input', schedule);
