@@ -15,7 +15,7 @@
   <div class="container">
     <a class="navbar-brand d-flex align-items-center gap-2" href="{% url 'home' %}">
       {% if public_demo %}
-      <span class="brand-fallback" style="display:inline-block">CV</span>
+      <span class="brand-fallback" style="display:inline-block" aria-hidden="true"><i class="bi bi-chat-dots-fill"></i></span>
       {% else %}
       {# Put the official logo at static/img/upm-logo.png #}
       <img src="{% static 'img/upm-logo.png' %}" alt="UPM logo" class="brand-logo"
