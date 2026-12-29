@@ -1,0 +1,11 @@
+<div class="card ai-box">
+  <div class="card-body">
+    <div class="fw-semibold mb-2"><i class="bi bi-stars"></i> AI assistant</div>
+    {% if complaint.ai_summary %}<p class="small mb-2"><span class="text-muted">Summary:</span> {{ complaint.ai_summary }}</p>{% endif %}
+    <p class="small mb-2"><span class="text-muted">Suggested category:</span> {{ complaint.ai_category|default:"-" }}<br>
+    <span class="text-muted">Suggested priority:</span> {{ complaint.ai_priority|default:"-" }}</p>
+    {% if complaint.possible_duplicate_of and user.is_platform_admin or complaint.possible_duplicate_of and complaint.user_id == user.id %}
+      <div class="alert alert-warning small mb-0">Possible duplicate of <a href="{{ complaint.possible_duplicate_of.get_absolute_url }}">{{ complaint.possible_duplicate_of.reference }}</a></div>
+    {% endif %}
+  </div>
+</div>

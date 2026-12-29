@@ -22,9 +22,9 @@
         </div>
         {% include "partials/field.html" with field=form.description %}
 
-        <div id="ai-box" class="ai-box p-3 mb-3 d-none" aria-live="polite">
+        <div id="ai-box" class="ai-box p-3 mb-3" aria-live="polite">
           <div class="fw-semibold mb-2"><i class="bi bi-stars"></i> AI assistant suggestion</div>
-          <div class="small" id="ai-text"></div>
+          <div class="small" id="ai-text">Start writing, and the AI will suggest a category, a priority, and a summary.</div>
           <div id="ai-dup" class="alert alert-warning small mt-2 mb-0 d-none"></div>
         </div>
 
@@ -57,8 +57,8 @@
   const title = document.getElementById('id_title');
   const desc = document.getElementById('id_description');
   const category = document.getElementById('id_category');
-  const box = document.getElementById('ai-box');
   const text = document.getElementById('ai-text');
+  const hint = text.textContent;
   const dup = document.getElementById('ai-dup');
   const area = document.getElementById('id_area');
   const url = "{% url 'ai_suggest' %}";
@@ -73,7 +73,7 @@
     try {
       const res = await fetch(url + '?' + q.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
       const data = await res.json();
-      if (!data.ready) { box.classList.add('d-none'); return; }
+      if (!data.ready) { text.textContent = hint; dup.classList.add('d-none'); return; }
       let html = '';
       if (data.category) html += 'Suggested category: <strong>' + esc(data.category) + '</strong>. ';
       html += 'Suggested priority: <strong>' + esc(data.priority) + '</strong>.';
@@ -85,7 +85,6 @@
           esc(data.duplicate.reference) + ' - ' + esc(data.duplicate.title) + '</a>. Open it and join it if you have the same problem.';
         dup.classList.remove('d-none');
       } else { dup.classList.add('d-none'); }
-      box.classList.remove('d-none');
     } catch (e) { /* assistant is optional; ignore network errors */ }
   }
   // Open complaints in the chosen area

@@ -438,3 +438,20 @@ class AreaTests(BaseCase):
             {"title": "x", "description": "y", "category": self.it.pk},
         )
         self.assertIn("area", response.context["form"].errors)
+
+
+class AiVisibilityTests(BaseCase):
+    def test_admin_table_marks_values_that_match_the_ai(self):
+        c = Complaint.objects.create(
+            user=self.resident, category=self.facilities, title="Lamp", description="text",
+            priority="high", ai_category=self.facilities, ai_priority="high",
+        )
+        self.client.force_login(self.admin)
+        url, mark = reverse("admin_dashboard"), 'title="Same as the AI suggestion"'
+        self.assertContains(self.client.get(url), mark, count=2)
+        Complaint.objects.filter(pk=c.pk).update(category=self.it, priority="low")
+        self.assertNotContains(self.client.get(url), mark)
+
+    def test_form_explains_the_ai_before_writing(self):
+        self.client.force_login(self.resident)
+        self.assertContains(self.client.get(reverse("complaint_create")), "the AI will suggest")

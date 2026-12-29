@@ -45,7 +45,7 @@
 </div>
 
 <div class="card">
-  <div class="card-header d-flex justify-content-between"><span>Complaints <small class="text-muted fw-normal">open and most urgent first</small></span><span class="text-muted small">{{ filtered_count }} {% if is_filtered %}match{% else %}total{% endif %}</span></div>
+  <div class="card-header d-flex justify-content-between"><span>Complaints <small class="text-muted fw-normal">open and most urgent first &middot; <i class="bi bi-stars ai-star"></i> same as the AI suggestion</small></span><span class="text-muted small">{{ filtered_count }} {% if is_filtered %}match{% else %}total{% endif %}</span></div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
       <thead><tr><th>Ref</th><th>Title</th><th>Resident</th><th>Category</th><th>Area</th><th>Residents</th><th>Priority</th><th>Status</th><th>Date</th><th></th></tr></thead>
@@ -55,10 +55,10 @@
           <td class="ref text-nowrap">{{ c.reference }}</td>
           <td class="fw-semibold">{{ c.title }}{% if c.comment_count %} <span class="text-muted small"><i class="bi bi-chat-dots"></i> {{ c.comment_count }}</span>{% endif %}</td>
           <td>{{ c.user.display_name }}</td>
-          <td>{{ c.category }}</td>
+          <td>{{ c.category }}{% if c.ai_category_id == c.category_id %} <i class="bi bi-stars ai-star" title="Same as the AI suggestion"></i><span class="visually-hidden">same as the AI suggestion</span>{% endif %}</td>
           <td>{{ c.area|default:"-" }}</td>
           <td class="text-nowrap">{% if c.affected > 1 %}<span class="badge text-bg-dark"><i class="bi bi-people"></i> {{ c.affected }}</span>{% else %}1{% endif %}</td>
-          <td><span class="badge text-bg-{{ c.priority_color }}">{{ c.get_priority_display }}</span></td>
+          <td class="text-nowrap"><span class="badge text-bg-{{ c.priority_color }}">{{ c.get_priority_display }}</span>{% if c.ai_priority == c.priority %} <i class="bi bi-stars ai-star" title="Same as the AI suggestion"></i><span class="visually-hidden">same as the AI suggestion</span>{% endif %}</td>
           <td>{% include "partials/badges.html" %}</td>
           <td class="text-nowrap">{{ c.created_at|date:"d M Y" }}</td>
           <td><a class="btn btn-sm btn-outline-primary" href="{{ c.get_absolute_url }}">Open</a></td>
