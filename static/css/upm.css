@@ -43,6 +43,16 @@ h1, h2, h3, .h4, .h5, .h6 { letter-spacing: -.01em; color: var(--text); }
 .upm-navbar .nav-link { color: var(--text-muted); font-weight: 500; padding: .5rem .8rem; border-radius: .4rem; }
 .upm-navbar .nav-link:hover { color: var(--text); }
 .upm-navbar .nav-link.active { color: var(--brand); background: var(--brand-tint); }
+/* Keep the logo, the name, and the menu button on one line on phones */
+@media (max-width: 575.98px) {
+  .upm-navbar .navbar-brand { max-width: calc(100% - 4.5rem); margin-right: 0; font-size: 1.05rem; }
+  .upm-navbar .navbar-brand small { display: none; }
+  .upm-navbar .navbar-brand .badge { font-size: .65em; }
+}
+@media (max-width: 379.98px) {
+  .upm-navbar .navbar-brand { font-size: .95rem; gap: .35rem !important; }
+  .upm-navbar .brand-fallback { padding: .25rem .45rem; }
+}
 .brand-logo { height: 40px; width: auto; }
 .brand-fallback { display: none; background: var(--brand); color: #fff; font-weight: 700; border-radius: .4rem; padding: .35rem .6rem; }
 
