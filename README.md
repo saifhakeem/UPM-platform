@@ -52,7 +52,7 @@ The classifier learns from `training_posts.csv` and never sees the test posts.
 To update the website later, run `git pull`, run the script again, and click Reload.
 
 The script makes a random secret key and random demo passwords, and saves them in `.env`. This file is never
-uploaded to GitHub. With `DJANGO_DEBUG=0`, the website shows a student project notice and no university branding.
+uploaded to GitHub. With `DJANGO_DEBUG=0`, the website shows a "Prototype" label and no university branding.
 
 ## Known limits of the public version
 - There is no email check at sign-up and no password reset by email.

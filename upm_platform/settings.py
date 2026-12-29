@@ -30,7 +30,7 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 
-# The public copy shows a clear "student project" notice and no university branding.
+# The public copy shows a "Prototype" label and no university branding.
 PUBLIC_DEMO = not DEBUG
 
 INSTALLED_APPS = [

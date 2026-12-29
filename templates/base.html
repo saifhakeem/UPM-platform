@@ -23,6 +23,7 @@
       <span class="brand-fallback">UPM</span>
       {% endif %}
       <span>Community Voice<small>AI Community Participation Platform</small></span>
+      {% if public_demo %}<span class="badge text-bg-warning">Prototype</span>{% endif %}
     </a>
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-label="Toggle navigation">
       <span class="navbar-toggler-icon"></span>
@@ -54,12 +55,6 @@
     </div>
   </div>
 </nav>
-
-{% if public_demo %}
-<div class="alert alert-warning rounded-0 border-0 mb-0 text-center small" role="note">
-  Student project for testing. This is not an official university or government website. Please don't enter private information or a password that you use anywhere else.
-</div>
-{% endif %}
 
 <main class="container py-4">
   {% for message in messages %}

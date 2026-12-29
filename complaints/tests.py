@@ -293,9 +293,10 @@ class PublicWebsiteTests(BaseCase):
                 self.assertFalse(image.getexif())
 
     @override_settings(PUBLIC_DEMO=True)
-    def test_public_copy_has_notice_and_no_university_branding(self):
+    def test_public_copy_has_label_and_no_university_branding(self):
         page = self.client.get(reverse("login")).content.decode()
-        self.assertIn("not an official university", page)
+        self.assertIn("Prototype", page)
+        self.assertIn("Student project by Group 4", page)
         self.assertNotIn("UPM", page)
         self.assertNotIn("Universiti Putra Malaysia", page)
 
