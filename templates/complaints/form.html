@@ -82,9 +82,8 @@
       if (data.summary) html += '<br><span class="text-muted">Summary: ' + esc(data.summary) + '</span>';
       text.innerHTML = html;
       // Follow the AI until the resident chooses a category
-      if (data.category_id && !chosen && category.value !== String(data.category_id)) {
-        category.value = data.category_id; showNearby();
-      }
+      const suggested = String(data.category_id || '');
+      if (!chosen && category.value !== suggested) { category.value = suggested; showNearby(); }
       if (data.duplicate) {
         dup.innerHTML = 'Similar open complaint: <a href="' + data.duplicate.url + '" target="_blank">' +
           esc(data.duplicate.reference) + ' - ' + esc(data.duplicate.title) + '</a>. Open it and join it if you have the same problem.';
