@@ -95,7 +95,8 @@
 
   function nearbyRow(c) {
     const people = c.affected === 1 ? '1 resident' : c.affected + ' residents';
-    let action = '<span class="small text-muted">Your complaint</span>';
+    let action = '';
+    if (c.state === 'own') action = '<span class="small text-muted">Your complaint</span>';
     if (c.state === 'joined') action = '<span class="badge text-bg-success">You joined</span>';
     if (c.state === 'open') action = '<button type="button" class="btn btn-sm btn-primary" data-join="' + esc(c.support_url) + '">I have the same problem</button>';
     return '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 bg-white rounded p-2 mb-2">' +

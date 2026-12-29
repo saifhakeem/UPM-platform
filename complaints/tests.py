@@ -368,6 +368,10 @@ class AreaTests(BaseCase):
         self.assertEqual(data["total"], 3)
         self.assertEqual(set(titles), {"wifi", "lamp", "my secret"})
         self.assertEqual(titles[-1], "wifi")  # the same category comes first
+        states = {item["title"]: item["state"] for item in data["items"]}
+        self.assertEqual(states, {"wifi": "open", "lamp": "open", "my secret": "own"})
+        self.client.force_login(self.admin)
+        self.assertEqual({i["state"] for i in self.nearby()["items"]}, {"view"})
 
     def test_nearby_is_empty_for_other_or_wrong_area(self):
         other = Area.objects.get(name="Other")

@@ -327,7 +327,8 @@ def nearby(request):
             "state": (
                 "joined" if c.pk in joined
                 else "open" if _can_support(request.user, c)
-                else "own"
+                else "own" if c.user_id == request.user.id
+                else "view"
             ),
         }
         for c in complaints.order_by("other_category", "-affected", "-created_at")[:5]
