@@ -441,15 +441,21 @@ class AreaTests(BaseCase):
 
 
 class AiVisibilityTests(BaseCase):
-    def test_admin_table_marks_values_that_match_the_ai(self):
+    def test_admin_table_marks_only_values_that_differ_from_the_ai(self):
         c = Complaint.objects.create(
             user=self.resident, category=self.facilities, title="Lamp", description="text",
             priority="high", ai_category=self.facilities, ai_priority="high",
         )
         self.client.force_login(self.admin)
-        url, mark = reverse("admin_dashboard"), 'title="Same as the AI suggestion"'
-        self.assertContains(self.client.get(url), mark, count=2)
+        url, mark = reverse("admin_dashboard"), 'title="The AI suggested something else"'
+        self.assertNotContains(self.client.get(url), mark)
         Complaint.objects.filter(pk=c.pk).update(category=self.it, priority="low")
+        page = self.client.get(url)
+        self.assertContains(page, mark, count=2)
+        self.assertContains(page, f"AI: {self.facilities}")
+        self.assertContains(page, "AI: High")
+        # No AI suggestion was saved, so there is nothing to compare
+        Complaint.objects.filter(pk=c.pk).update(ai_category=None, ai_priority="")
         self.assertNotContains(self.client.get(url), mark)
 
     def test_form_explains_the_ai_before_writing(self):

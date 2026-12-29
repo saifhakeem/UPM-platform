@@ -97,5 +97,5 @@ h1, h2, h3, .h4, .h5, .h6 { letter-spacing: -.01em; color: var(--text); }
 footer.site-footer { background: #fff; color: var(--text-muted); border-top: 1px solid var(--border); }
 footer.site-footer a { color: var(--brand); }
 
-/* Marks a value that matches the AI suggestion */
-.ai-star { color: #7c3aed; }
+/* Shows the AI suggestion when the current value is different */
+.ai-diff { color: #7c3aed; font-size: .8rem; }
