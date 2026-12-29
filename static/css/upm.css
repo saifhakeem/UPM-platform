@@ -1,0 +1,98 @@
+/* ===== Blue / modern colour scheme, clean and minimal style =====
+   All colours are set once here. Change these variables to re-theme the site.
+   The old red theme is saved next to this file as upm-red-backup.css. */
+:root {
+  --brand: #2563EB;          /* main blue */
+  --brand-dark: #1D4ED8;     /* hover / pressed */
+  --brand-navy: #0F172A;     /* hero and footer */
+  --brand-tint: #EFF6FF;     /* light blue backgrounds */
+  --text: #1E293B;
+  --text-muted: #64748B;
+  --page-bg: #F8FAFC;
+  --border: #E2E8F0;
+
+  /* Old names kept so existing templates still work */
+  --upm-red: var(--brand);
+  --upm-red-dark: var(--brand-dark);
+  --upm-red-tint: var(--brand-tint);
+  --upm-grey: var(--text-muted);
+  --upm-grey-dark: var(--text);
+  --upm-grey-light: var(--page-bg);
+  --upm-border: var(--border);
+
+  --bs-primary: var(--brand);
+  --bs-primary-rgb: 37, 99, 235;
+  --bs-link-color: var(--brand);
+  --bs-link-color-rgb: 37, 99, 235;
+  --bs-link-hover-color: var(--brand-dark);
+  --bs-body-bg: var(--page-bg);
+  --bs-body-color: var(--text);
+  --bs-border-color: var(--border);
+  --bs-body-font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+body { min-height: 100vh; display: flex; flex-direction: column; -webkit-font-smoothing: antialiased; }
+main { flex: 1; }
+h1, h2, h3, .h4, .h5, .h6 { letter-spacing: -.01em; color: var(--text); }
+.text-muted { color: var(--text-muted) !important; }
+
+/* Navbar: white, thin line underneath */
+.upm-navbar { background: rgba(255,255,255,.92); backdrop-filter: saturate(180%) blur(8px); border-bottom: 1px solid var(--border); }
+.upm-navbar .navbar-brand { color: var(--text); font-weight: 700; line-height: 1.1; }
+.upm-navbar .navbar-brand small { display: block; font-weight: 400; color: var(--text-muted); font-size: .72rem; }
+.upm-navbar .nav-link { color: var(--text-muted); font-weight: 500; padding: .5rem .8rem; border-radius: .4rem; }
+.upm-navbar .nav-link:hover { color: var(--text); }
+.upm-navbar .nav-link.active { color: var(--brand); background: var(--brand-tint); }
+.brand-logo { height: 40px; width: auto; }
+.brand-fallback { display: none; background: var(--brand); color: #fff; font-weight: 700; border-radius: .4rem; padding: .35rem .6rem; }
+
+/* Buttons: flat */
+.btn { border-radius: .5rem; font-weight: 500; box-shadow: none !important; }
+.btn-primary { --bs-btn-bg: var(--brand); --bs-btn-border-color: var(--brand);
+  --bs-btn-hover-bg: var(--brand-dark); --bs-btn-hover-border-color: var(--brand-dark);
+  --bs-btn-active-bg: var(--brand-dark); --bs-btn-active-border-color: var(--brand-dark);
+  --bs-btn-disabled-bg: var(--brand); --bs-btn-disabled-border-color: var(--brand); }
+.btn-outline-primary { --bs-btn-color: var(--brand); --bs-btn-border-color: var(--brand);
+  --bs-btn-hover-bg: var(--brand); --bs-btn-hover-border-color: var(--brand);
+  --bs-btn-active-bg: var(--brand-dark); --bs-btn-active-border-color: var(--brand-dark); }
+
+/* Forms */
+.form-control, .form-select { border-radius: .5rem; padding: .55rem .75rem; border-color: var(--border); }
+.form-control:focus, .form-select:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(37, 99, 235, .15); }
+.form-check-input:checked { background-color: var(--brand); border-color: var(--brand); }
+.form-label { font-weight: 500; font-size: .9rem; }
+
+/* Cards: thin border, no shadow */
+.card { border: 1px solid var(--border); border-radius: .75rem; box-shadow: none; background: #fff; }
+.card-header { background: #fff; border-bottom: 1px solid var(--border); font-weight: 600; border-radius: .75rem .75rem 0 0 !important; }
+.page-title { font-weight: 700; }
+.page-title::after { content: ""; display: block; width: 32px; height: 3px; background: var(--brand); border-radius: 2px; margin-top: .45rem; }
+
+/* Hero: flat navy block */
+.hero { background: var(--brand-navy); color: #fff; border-radius: .75rem; }
+.hero h1 { color: #fff; }
+.hero .lead { color: #CBD5E1; }
+.hero .btn-light { color: var(--brand-navy); font-weight: 600; }
+.stat-card .stat-number { font-size: 2rem; font-weight: 700; color: var(--brand); }
+.step-icon { width: 48px; height: 48px; border-radius: .6rem; background: var(--brand-tint); color: var(--brand);
+  display: inline-flex; align-items: center; justify-content: center; font-size: 1.35rem; }
+
+/* Complaint list items */
+.complaint-row { transition: border-color .15s; }
+.complaint-row:hover { border-color: var(--brand); }
+.ref { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--text-muted); font-size: .82rem; }
+.photo-thumb { width: 100%; height: 160px; object-fit: cover; border-radius: .5rem; }
+
+/* AI assistant box */
+.ai-box { border: 1px solid #BFDBFE; background: var(--brand-tint); border-radius: .75rem; }
+
+/* Simple bar chart */
+.bar-track { background: #F1F5F9; border-radius: 999px; height: 8px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 999px; background: var(--brand); }
+
+/* Tables */
+.table { --bs-table-bg: transparent; }
+.table > thead th { color: var(--text-muted); font-weight: 500; font-size: .82rem; text-transform: uppercase; letter-spacing: .03em; border-bottom-color: var(--border); }
+
+footer.site-footer { background: #fff; color: var(--text-muted); border-top: 1px solid var(--border); }
+footer.site-footer a { color: var(--brand); }

@@ -1,0 +1,12 @@
+venv/
+.vscode/
+__pycache__/
+*.pyc
+.coverage
+db.sqlite3
+media/
+staticfiles/
+.env
+# Local documents and backups
+*.pptx
+*.zip

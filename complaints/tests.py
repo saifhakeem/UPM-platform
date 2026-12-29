@@ -1,0 +1,305 @@
+from io import BytesIO, StringIO
+from tempfile import TemporaryDirectory
+
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import CommandError, call_command
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from PIL import Image
+
+from . import ai
+from .classifier import predict_category, read_posts, training_examples
+from .models import AdminResponse, Category, Complaint
+
+User = get_user_model()
+
+
+class BaseCase(TestCase):
+    def setUp(self):
+        self.facilities = Category.objects.create(
+            name="Facilities", keywords="broken, light, leak, toilet"
+        )
+        self.it = Category.objects.create(name="IT", keywords="wifi, internet, portal")
+        self.resident = User.objects.create_user("ali", "ali@x.com", "pass12345", first_name="Ali")
+        self.other = User.objects.create_user("siti", "siti@x.com", "pass12345")
+        self.admin = User.objects.create_user(
+            "boss", "boss@x.com", "pass12345", role=User.Role.ADMIN
+        )
+
+    def make_complaint(self, user=None, **kw):
+        defaults = dict(
+            user=user or self.resident, title="Broken light", category=self.facilities,
+            description="The light in the corridor is broken.",
+        )
+        defaults.update(kw)
+        return Complaint.objects.create(**defaults)
+
+
+class AuthTests(BaseCase):
+    def test_registration_creates_resident(self):
+        resp = self.client.post(reverse("register"), {
+            "full_name": "New User", "email": "new@x.com", "username": "newuser",
+            "password1": "S0me-strong-pass", "password2": "S0me-strong-pass",
+        })
+        self.assertRedirects(resp, reverse("login"))
+        user = User.objects.get(username="newuser")
+        self.assertEqual(user.role, User.Role.RESIDENT)
+
+    def test_duplicate_email_rejected(self):
+        resp = self.client.post(reverse("register"), {
+            "full_name": "Dup", "email": "ALI@x.com", "username": "dup",
+            "password1": "S0me-strong-pass", "password2": "S0me-strong-pass",
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(User.objects.filter(username="dup").exists())
+
+    def test_role_based_redirect(self):
+        self.client.login(username="boss", password="pass12345")
+        self.assertRedirects(self.client.get(reverse("dashboard")), reverse("admin_dashboard"))
+        self.client.login(username="ali", password="pass12345")
+        self.assertRedirects(self.client.get(reverse("dashboard")), reverse("user_dashboard"))
+
+    def test_resident_cannot_open_admin_dashboard(self):
+        self.client.login(username="ali", password="pass12345")
+        self.assertEqual(self.client.get(reverse("admin_dashboard")).status_code, 403)
+
+    def test_anonymous_redirected_to_login(self):
+        resp = self.client.get(reverse("complaint_create"))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn(reverse("login"), resp.url)
+
+
+class ComplaintTests(BaseCase):
+    def test_create_complaint_sets_status_and_ai_fields(self):
+        self.client.login(username="ali", password="pass12345")
+        resp = self.client.post(reverse("complaint_create"), {
+            "title": "Broken light at block C",
+            "category": self.facilities.pk,
+            "location": "Block C",
+            "description": "The corridor light is broken and it is unsafe at night.",
+            "is_public": "on",
+        })
+        c = Complaint.objects.get()
+        self.assertRedirects(resp, c.get_absolute_url())
+        self.assertEqual(c.status, Complaint.Status.SUBMITTED)
+        self.assertEqual(c.user, self.resident)
+        self.assertEqual(c.ai_category, self.facilities)
+        self.assertEqual(c.priority, Complaint.Priority.URGENT)  # "unsafe"
+
+    def test_private_complaint_hidden_from_others(self):
+        c = self.make_complaint(is_public=False)
+        self.client.login(username="siti", password="pass12345")
+        self.assertEqual(self.client.get(c.get_absolute_url()).status_code, 403)
+        self.client.login(username="boss", password="pass12345")
+        self.assertEqual(self.client.get(c.get_absolute_url()).status_code, 200)
+
+    def test_only_owner_can_edit_while_submitted(self):
+        c = self.make_complaint()
+        self.client.login(username="siti", password="pass12345")
+        self.assertEqual(self.client.get(reverse("complaint_edit", args=[c.pk])).status_code, 404)
+        c.status = Complaint.Status.IN_REVIEW
+        c.save()
+        self.client.login(username="ali", password="pass12345")
+        resp = self.client.get(reverse("complaint_edit", args=[c.pk]))
+        self.assertRedirects(resp, c.get_absolute_url())
+
+
+class CommentAndResponseTests(BaseCase):
+    def test_comment_added_and_empty_rejected(self):
+        c = self.make_complaint()
+        self.client.login(username="siti", password="pass12345")
+        self.client.post(reverse("comment_add", args=[c.pk]), {"text": "Same here"})
+        self.client.post(reverse("comment_add", args=[c.pk]), {"text": "   "})
+        self.assertEqual(c.comments.count(), 1)
+
+    def test_admin_response_updates_status(self):
+        c = self.make_complaint()
+        self.client.login(username="boss", password="pass12345")
+        self.client.post(reverse("respond", args=[c.pk]), {
+            "category": c.category_id, "status": "resolved", "priority": "low",
+            "message": "Fixed today.",
+        })
+        c.refresh_from_db()
+        self.assertEqual(c.status, Complaint.Status.RESOLVED)
+        self.assertEqual(c.responses.count(), 1)
+
+    def test_admin_can_correct_category(self):
+        c = self.make_complaint(ai_category=self.facilities)
+        self.client.login(username="boss", password="pass12345")
+        self.assertContains(self.client.get(c.get_absolute_url()), 'name="category"')
+        self.client.post(reverse("respond", args=[c.pk]), {
+            "category": self.it.pk, "status": "in_review", "priority": "high",
+            "message": "We moved this to IT.",
+        })
+        c.refresh_from_db()
+        self.assertEqual(c.category, self.it)
+        self.assertEqual(c.ai_category, self.facilities)  # the AI suggestion is kept
+
+    def test_invalid_category_changes_nothing(self):
+        c = self.make_complaint()
+        self.client.login(username="boss", password="pass12345")
+        self.client.post(reverse("respond", args=[c.pk]), {
+            "category": 99999, "status": "resolved", "priority": "low", "message": "x",
+        })
+        c.refresh_from_db()
+        self.assertEqual(c.status, Complaint.Status.SUBMITTED)
+        self.assertEqual(c.responses.count(), 0)
+
+    def test_resident_cannot_respond(self):
+        c = self.make_complaint()
+        self.client.login(username="ali", password="pass12345")
+        resp = self.client.post(reverse("respond", args=[c.pk]), {
+            "status": "resolved", "priority": "low", "message": "x",
+        })
+        self.assertEqual(resp.status_code, 403)
+        c.refresh_from_db()
+        self.assertEqual(c.status, Complaint.Status.SUBMITTED)
+
+
+class AdminFilterTests(BaseCase):
+    def test_filters_combine(self):
+        self.make_complaint(title="Wifi down", category=self.it, priority="high")
+        self.make_complaint(title="Leak", status=Complaint.Status.RESOLVED)
+        self.client.login(username="boss", password="pass12345")
+        resp = self.client.get(reverse("admin_dashboard"), {"category": self.it.pk, "priority": "high"})
+        self.assertEqual([c.title for c in resp.context["page"]], ["Wifi down"])
+        resp = self.client.get(reverse("admin_dashboard"), {"status": "resolved"})
+        self.assertEqual([c.title for c in resp.context["page"]], ["Leak"])
+
+
+class AITests(BaseCase):
+    def test_category_priority_summary(self):
+        r = ai.analyse("Wifi problem", "The internet portal is slow. Please fix.")
+        self.assertEqual(r["category"], self.it)
+        self.assertEqual(r["summary"], "The internet portal is slow.")
+
+    def test_duplicate_detection(self):
+        first = self.make_complaint(
+            title="Broken corridor light level two",
+            description="Corridor light level two broken since Monday",
+        )
+        dup = ai.find_duplicate(
+            "Corridor light broken level two", "Light in corridor level two is broken", self.facilities
+        )
+        self.assertEqual(dup, first)
+
+
+class ClassifierTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_demo", stdout=StringIO())
+
+    def category(self, text):
+        return ai.suggest_category(text.lower())
+
+    def test_english_and_malay_posts(self):
+        self.assertEqual(self.category("The wifi is down").name, "IT & Internet")
+        self.assertEqual(self.category("Sampah tidak dikutip").name, "Cleanliness & Environment")
+        self.assertEqual(self.category("Lampu koridor rosak").name, "Facilities & Maintenance")
+
+    def test_malay_urgent_words(self):
+        self.assertEqual(ai.suggest_priority("ada kebakaran di dapur"), Complaint.Priority.URGENT)
+
+    def test_unknown_words_give_no_category(self):
+        self.assertIsNone(self.category("zzz qqq"))
+
+    def test_deleted_category_is_never_suggested(self):
+        Complaint.objects.filter(category__name="IT & Internet").delete()
+        Category.objects.filter(name="IT & Internet").delete()
+        guess = self.category("The wifi is down")
+        self.assertTrue(guess is None or guess.name != "IT & Internet")
+
+    def test_new_category_works_with_keywords_only(self):
+        Category.objects.create(name="Health", keywords="clinic, doctor")
+        self.assertEqual(self.category("clinic has no doctor").name, "Health")
+
+    def test_learns_from_reviewed_complaints(self):
+        admin, ali = User.objects.get(username="admin"), User.objects.get(username="ali")
+        target = Category.objects.get(name="Community Suggestions")
+        self.assertIsNone(self.category("xylophone quokka"))
+        c = Complaint.objects.create(
+            user=ali, title="Xylophone quokka", description="xylophone quokka", category=target
+        )
+        self.assertIsNone(self.category("xylophone quokka"))  # not reviewed yet
+        AdminResponse.objects.create(complaint=c, admin=admin, message="ok", status_after="in_review")
+        self.assertEqual(self.category("xylophone quokka"), target)
+
+    def test_new_version_reaches_target_on_unseen_posts(self):
+        posts = read_posts("test_posts.csv")
+        train = {text for _, text in training_examples()}
+        self.assertFalse(train & {p["text"] for p in posts})
+        cats = list(Category.objects.all())
+        right = sum(
+            predict_category(p["text"], cats, use_reviewed=False)[0] == p["category"] for p in posts
+        )
+        self.assertGreaterEqual(right / len(posts), 0.8)
+
+    def test_evaluate_command_runs(self):
+        out = StringIO()
+        call_command("evaluate_ai", stdout=out)
+        self.assertIn("Test posts: 60", out.getvalue())
+
+
+class PublicWebsiteTests(BaseCase):
+    text = {
+        "title": "Broken purple lamp upstairs",
+        "description": "Broken purple lamp upstairs near kitchen",
+    }
+
+    def post(self, **extra):
+        data = {**self.text, "category": self.facilities.pk, **extra}
+        return self.client.post(reverse("complaint_create"), data)
+
+    def test_private_complaint_is_not_shown_as_similar(self):
+        c = Complaint.objects.create(
+            user=self.resident, category=self.facilities, is_public=False, **self.text
+        )
+        self.client.force_login(self.other)
+        self.assertIsNone(self.client.get(reverse("ai_suggest"), self.text).json()["duplicate"])
+        c.is_public = True
+        c.save()
+        self.assertIsNotNone(self.client.get(reverse("ai_suggest"), self.text).json()["duplicate"])
+
+    @override_settings(MAX_COMPLAINTS_PER_HOUR=1)
+    def test_complaint_limit(self):
+        self.client.force_login(self.resident)
+        self.post()
+        self.post()
+        self.assertEqual(Complaint.objects.count(), 1)
+
+    @override_settings(MAX_COMMENTS_PER_HOUR=1)
+    def test_comment_limit(self):
+        c = Complaint.objects.create(user=self.resident, category=self.facilities, **self.text)
+        self.client.force_login(self.resident)
+        for _ in range(2):
+            self.client.post(reverse("comment_add", args=[c.pk]), {"text": "hello"})
+        self.assertEqual(c.comments.count(), 1)
+
+    def test_photo_is_smaller_and_has_no_metadata(self):
+        raw = BytesIO()
+        exif = Image.Exif()
+        exif[0x010E] = "secret place"
+        Image.new("RGB", (3000, 2000), "red").save(raw, "JPEG", exif=exif)
+        photo = SimpleUploadedFile("my house.jpg", raw.getvalue(), content_type="image/jpeg")
+        self.client.force_login(self.resident)
+        with TemporaryDirectory() as folder, override_settings(MEDIA_ROOT=folder):
+            self.post(photos=photo)
+            saved = Complaint.objects.get().photos.get().image
+            self.assertNotIn("house", saved.name)
+            with Image.open(saved.path) as image:
+                self.assertEqual(max(image.size), 1600)
+                self.assertFalse(image.getexif())
+
+    @override_settings(PUBLIC_DEMO=True)
+    def test_public_copy_has_notice_and_no_university_branding(self):
+        page = self.client.get(reverse("login")).content.decode()
+        self.assertIn("not an official university", page)
+        self.assertNotIn("UPM", page)
+        self.assertNotIn("Universiti Putra Malaysia", page)
+
+    @override_settings(PUBLIC_DEMO=True)
+    def test_public_copy_never_uses_default_passwords(self):
+        with self.assertRaises(CommandError):
+            call_command("seed_demo", stdout=StringIO())

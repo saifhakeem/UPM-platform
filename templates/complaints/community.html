@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Community{% endblock %}
+{% block content %}
+<h1 class="h3 page-title mb-4">Community board</h1>
+<p class="text-muted">Public complaints from the community. Join the conversation by commenting.</p>
+{% for c in page %}
+  <a class="text-decoration-none text-reset" href="{{ c.get_absolute_url }}">
+    <div class="card complaint-row p-3 mb-3">
+      <div class="d-flex flex-wrap justify-content-between gap-2">
+        <div>
+          <span class="ref">{{ c.reference }}</span>
+          <div class="fw-bold">{{ c.title }}</div>
+          <div class="text-muted small">{{ c.category }} &middot; by {{ c.user.display_name }} &middot; {{ c.created_at|date:"d M Y" }}</div>
+        </div>
+        <div class="text-end">{% include "partials/badges.html" %}
+          <div class="small text-muted mt-1"><i class="bi bi-chat-dots"></i> {{ c.comment_count }}</div></div>
+      </div>
+    </div>
+  </a>
+{% empty %}
+  <div class="card p-5 text-center text-muted">Nothing here yet.</div>
+{% endfor %}
+{% include "partials/pagination.html" %}
+{% endblock %}

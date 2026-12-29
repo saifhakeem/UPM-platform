@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Admin dashboard{% endblock %}
+{% block content %}
+<h1 class="h3 page-title mb-4">Admin dashboard</h1>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3"><div class="card stat-card text-center p-3"><div class="stat-number">{{ total_all }}</div><div class="text-muted small">All complaints</div></div></div>
+  <div class="col-6 col-md-3"><div class="card stat-card text-center p-3"><div class="stat-number">{{ status_counts.submitted|default:0 }}</div><div class="text-muted small">New (submitted)</div></div></div>
+  <div class="col-6 col-md-3"><div class="card stat-card text-center p-3"><div class="stat-number">{{ status_counts.in_review|default:0 }}</div><div class="text-muted small">In review</div></div></div>
+  <div class="col-6 col-md-3"><div class="card stat-card text-center p-3"><div class="stat-number">{{ status_counts.resolved|default:0 }}</div><div class="text-muted small">Resolved</div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-6"><div class="card h-100"><div class="card-header">By status</div><div class="card-body">
+    {% for s in status_chart %}
+      <div class="d-flex justify-content-between small"><span>{{ s.label }}</span><span>{{ s.value }}</span></div>
+      <div class="bar-track mb-3"><div class="bar-fill" style="width: {{ s.pct }}%"></div></div>
+    {% endfor %}
+  </div></div></div>
+  <div class="col-md-6"><div class="card h-100"><div class="card-header">Top categories</div><div class="card-body">
+    {% for c in category_chart %}
+      <div class="d-flex justify-content-between small"><span>{{ c.label }}</span><span>{{ c.value }}</span></div>
+      <div class="bar-track mb-3"><div class="bar-fill" style="width: {{ c.pct }}%"></div></div>
+    {% empty %}<p class="text-muted mb-0">No data yet.</p>{% endfor %}
+  </div></div></div>
+</div>
+
+<div class="card mb-4">
+  <div class="card-header"><i class="bi bi-funnel"></i> Filter complaints</div>
+  <div class="card-body">
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-4">{{ form.q.label_tag }}{{ form.q }}</div>
+      <div class="col-md-2">{{ form.status.label_tag }}{{ form.status }}</div>
+      <div class="col-md-3">{{ form.category.label_tag }}{{ form.category }}</div>
+      <div class="col-md-3">{{ form.priority.label_tag }}{{ form.priority }}</div>
+      <div class="col-md-3">{{ form.date_from.label_tag }}{{ form.date_from }}</div>
+      <div class="col-md-3">{{ form.date_to.label_tag }}{{ form.date_to }}</div>
+      <div class="col-md-6 d-flex gap-2">
+        <button class="btn btn-primary" type="submit"><i class="bi bi-search"></i> Apply filters</button>
+        <a class="btn btn-outline-secondary" href="{% url 'admin_dashboard' %}">Clear filters</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between"><span>Complaints</span><span class="text-muted small">{{ filtered_count }} {% if is_filtered %}match{% else %}total{% endif %}</span></div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead><tr><th>Ref</th><th>Title</th><th>Resident</th><th>Category</th><th>Priority</th><th>Status</th><th>Date</th><th></th></tr></thead>
+      <tbody>
+      {% for c in page %}
+        <tr>
+          <td class="ref">{{ c.reference }}</td>
+          <td class="fw-semibold">{{ c.title }}{% if c.comment_count %} <span class="text-muted small"><i class="bi bi-chat-dots"></i> {{ c.comment_count }}</span>{% endif %}</td>
+          <td>{{ c.user.display_name }}</td>
+          <td>{{ c.category }}</td>
+          <td><span class="badge text-bg-{{ c.priority_color }}">{{ c.get_priority_display }}</span></td>
+          <td>{% include "partials/badges.html" %}</td>
+          <td class="text-nowrap">{{ c.created_at|date:"d M Y" }}</td>
+          <td><a class="btn btn-sm btn-outline-primary" href="{{ c.get_absolute_url }}">Open</a></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="8" class="text-center text-muted py-4">No complaints match these filters.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "partials/pagination.html" %}
+{% endblock %}

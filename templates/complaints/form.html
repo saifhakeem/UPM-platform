@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}{% if editing %}Edit complaint{% else %}New complaint{% endif %}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <h1 class="h3 page-title mb-4">{% if editing %}Edit complaint {{ complaint.reference }}{% else %}Submit a complaint{% endif %}</h1>
+    <div class="card p-4">
+      <form method="post" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors.0 }}</div>{% endif %}
+        {% include "partials/field.html" with field=form.title %}
+        <div class="row">
+          <div class="col-md-6">{% include "partials/field.html" with field=form.category %}</div>
+          <div class="col-md-6">{% include "partials/field.html" with field=form.location %}</div>
+        </div>
+        {% include "partials/field.html" with field=form.description %}
+
+        <div id="ai-box" class="ai-box p-3 mb-3 d-none" aria-live="polite">
+          <div class="fw-semibold mb-2"><i class="bi bi-stars"></i> AI assistant suggestion</div>
+          <div class="small" id="ai-text"></div>
+          <div id="ai-dup" class="alert alert-warning small mt-2 mb-0 d-none"></div>
+        </div>
+
+        {% if editing and complaint.photos.exists %}
+          <div class="mb-3"><div class="form-label fw-semibold">Current photos</div>
+            <div class="row g-2">{% for p in complaint.photos.all %}<div class="col-4 col-md-3"><img class="photo-thumb" src="{{ p.image.url }}" alt="Attached photo"></div>{% endfor %}</div>
+          </div>
+        {% endif %}
+        {% include "partials/field.html" with field=form.photos %}
+        <div id="preview" class="row g-2 mb-3"></div>
+
+        <div class="form-check mb-4">
+          {{ form.is_public }}
+          <label class="form-check-label" for="{{ form.is_public.id_for_label }}">{{ form.is_public.label }}</label>
+        </div>
+
+        <div class="d-flex gap-2">
+          <button class="btn btn-primary" type="submit"><i class="bi bi-send"></i> {% if editing %}Save changes{% else %}Submit complaint{% endif %}</button>
+          <a class="btn btn-outline-secondary" href="{% url 'dashboard' %}">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const title = document.getElementById('id_title');
+  const desc = document.getElementById('id_description');
+  const category = document.getElementById('id_category');
+  const box = document.getElementById('ai-box');
+  const text = document.getElementById('ai-text');
+  const dup = document.getElementById('ai-dup');
+  const url = "{% url 'ai_suggest' %}";
+  let timer = null;
+
+  function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+  async function suggest() {
+    const q = new URLSearchParams({ title: title.value, description: desc.value });
+    try {
+      const res = await fetch(url + '?' + q.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+      const data = await res.json();
+      if (!data.ready) { box.classList.add('d-none'); return; }
+      let html = '';
+      if (data.category) html += 'Suggested category: <strong>' + esc(data.category) + '</strong>. ';
+      html += 'Suggested priority: <strong>' + esc(data.priority) + '</strong>.';
+      if (data.summary) html += '<br><span class="text-muted">Summary: ' + esc(data.summary) + '</span>';
+      text.innerHTML = html;
+      if (data.category_id && !category.value) category.value = data.category_id;  // pre-fill, still editable
+      if (data.duplicate) {
+        dup.innerHTML = 'Similar open complaint: <a href="' + data.duplicate.url + '" target="_blank">' +
+          esc(data.duplicate.reference) + ' - ' + esc(data.duplicate.title) + '</a>. You may comment there instead.';
+        dup.classList.remove('d-none');
+      } else { dup.classList.add('d-none'); }
+      box.classList.remove('d-none');
+    } catch (e) { /* assistant is optional; ignore network errors */ }
+  }
+  function schedule() { clearTimeout(timer); timer = setTimeout(suggest, 600); }
+  title.addEventListener('input', schedule);
+  desc.addEventListener('input', schedule);
+
+  // photo preview
+  const input = document.getElementById('id_photos');
+  const preview = document.getElementById('preview');
+  if (input) input.addEventListener('change', function () {
+    preview.innerHTML = '';
+    Array.from(input.files).slice(0, 5).forEach(function (f) {
+      const col = document.createElement('div'); col.className = 'col-4 col-md-3';
+      const img = document.createElement('img'); img.className = 'photo-thumb'; img.alt = f.name;
+      img.src = URL.createObjectURL(f); col.appendChild(img); preview.appendChild(col);
+    });
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}{{ complaint.reference }}{% endblock %}
+{% block content %}
+<a class="text-decoration-none small" href="{% url 'dashboard' %}"><i class="bi bi-arrow-left"></i> Back</a>
+<div class="row g-4 mt-1">
+  <div class="col-lg-8">
+    <div class="card p-4 mb-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+        <div>
+          <span class="ref">{{ complaint.reference }}</span>
+          <h1 class="h3 fw-bold mb-1">{{ complaint.title }}</h1>
+          <div class="text-muted small">
+            {{ complaint.category }}{% if complaint.location %} &middot; <i class="bi bi-geo-alt"></i> {{ complaint.location }}{% endif %}
+            &middot; by {{ complaint.user.display_name }} &middot; {{ complaint.created_at|date:"d M Y, H:i" }}
+          </div>
+        </div>
+        <div class="text-end">
+          {% include "partials/badges.html" with c=complaint %}
+          <span class="badge text-bg-{{ complaint.priority_color }}">{{ complaint.get_priority_display }} priority</span>
+        </div>
+      </div>
+      <hr>
+      <p style="white-space: pre-line">{{ complaint.description }}</p>
+
+      {% if complaint.photos.all %}
+        <div class="row g-2 mt-1">
+          {% for p in complaint.photos.all %}
+            <div class="col-6 col-md-4"><a href="{{ p.image.url }}" target="_blank"><img class="photo-thumb" src="{{ p.image.url }}" alt="Photo of the issue"></a></div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      {% if complaint.user_id == user.id and complaint.is_editable_by_owner %}
+        <div class="d-flex gap-2 mt-4">
+          <a class="btn btn-outline-primary btn-sm" href="{% url 'complaint_edit' complaint.pk %}"><i class="bi bi-pencil"></i> Edit</a>
+          <form method="post" action="{% url 'complaint_delete' complaint.pk %}" onsubmit="return confirm('Delete this complaint?');">
+            {% csrf_token %}<button class="btn btn-outline-danger btn-sm" type="submit"><i class="bi bi-trash"></i> Delete</button>
+          </form>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="card mb-4">
+      <div class="card-header"><i class="bi bi-chat-square-text"></i> Feedback from the team</div>
+      <div class="card-body">
+        {% for r in complaint.responses.all %}
+          <div class="border-start border-4 ps-3 mb-3" style="border-color: var(--upm-red) !important;">
+            <div class="small text-muted">{{ r.admin.display_name|default:"Admin" }} &middot; {{ r.created_at|date:"d M Y, H:i" }} &middot; status set to <strong>{{ r.get_status_after_display }}</strong></div>
+            <div style="white-space: pre-line">{{ r.message }}</div>
+          </div>
+        {% empty %}
+          <p class="text-muted mb-0">No feedback yet. You will see the team's response here once they review it.</p>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><i class="bi bi-chat-dots"></i> Comments ({{ complaint.comments.all|length }})</div>
+      <div class="card-body">
+        {% for cm in complaint.comments.all %}
+          <div class="d-flex justify-content-between gap-2 mb-3">
+            <div>
+              <div class="small"><strong>{{ cm.author.display_name }}</strong>{% if cm.author.is_platform_admin %} <span class="badge text-bg-dark">Admin</span>{% endif %} <span class="text-muted">&middot; {{ cm.created_at|date:"d M Y, H:i" }}</span></div>
+              <div style="white-space: pre-line">{{ cm.text }}</div>
+            </div>
+            {% if cm.author_id == user.id or user.is_platform_admin %}
+              <form method="post" action="{% url 'comment_delete' cm.pk %}">{% csrf_token %}<button class="btn btn-sm btn-link text-danger" title="Delete comment"><i class="bi bi-x-lg"></i></button></form>
+            {% endif %}
+          </div>
+        {% empty %}
+          <p class="text-muted">Be the first to comment.</p>
+        {% endfor %}
+        <form method="post" action="{% url 'comment_add' complaint.pk %}" class="mt-3">
+          {% csrf_token %}
+          {{ comment_form.text }}
+          <button class="btn btn-primary btn-sm mt-2" type="submit"><i class="bi bi-send"></i> Post comment</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    {% if user.is_platform_admin %}
+      <div class="card mb-4">
+        <div class="card-header"><i class="bi bi-shield-check"></i> Admin response</div>
+        <div class="card-body">
+          <form method="post" action="{% url 'respond' complaint.pk %}">
+            {% csrf_token %}
+            {% include "partials/field.html" with field=response_form.category %}
+            {% include "partials/field.html" with field=response_form.status %}
+            {% include "partials/field.html" with field=response_form.priority %}
+            {% include "partials/field.html" with field=response_form.message %}
+            <button class="btn btn-primary w-100" type="submit">Save response</button>
+          </form>
+        </div>
+      </div>
+    {% endif %}
+
+    <div class="card ai-box">
+      <div class="card-body">
+        <div class="fw-semibold mb-2"><i class="bi bi-stars"></i> AI assistant</div>
+        {% if complaint.ai_summary %}<p class="small mb-2"><span class="text-muted">Summary:</span> {{ complaint.ai_summary }}</p>{% endif %}
+        <p class="small mb-2"><span class="text-muted">Suggested category:</span> {{ complaint.ai_category|default:"-" }}<br>
+        <span class="text-muted">Suggested priority:</span> {{ complaint.ai_priority|default:"-" }}</p>
+        {% if complaint.possible_duplicate_of and user.is_platform_admin or complaint.possible_duplicate_of and complaint.user_id == user.id %}
+          <div class="alert alert-warning small mb-0">Possible duplicate of <a href="{{ complaint.possible_duplicate_of.get_absolute_url }}">{{ complaint.possible_duplicate_of.reference }}</a></div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
