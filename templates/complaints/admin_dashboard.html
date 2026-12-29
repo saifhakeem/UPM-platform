@@ -48,7 +48,7 @@
   <div class="card-header d-flex justify-content-between"><span>Complaints <small class="text-muted fw-normal">open and most urgent first &middot; <i class="bi bi-stars ai-star"></i> same as the AI suggestion</small></span><span class="text-muted small">{{ filtered_count }} {% if is_filtered %}match{% else %}total{% endif %}</span></div>
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
-      <thead><tr><th>Ref</th><th>Title</th><th>Resident</th><th>Category</th><th>Area</th><th>Residents</th><th>Priority</th><th>Status</th><th>Date</th><th></th></tr></thead>
+      <thead><tr><th>Ref</th><th>Title</th><th>Reported by</th><th>Category</th><th>Area</th><th>People affected</th><th>Priority</th><th>Status</th><th>Date</th><th></th></tr></thead>
       <tbody>
       {% for c in page %}
         <tr{% if c.priority == "urgent" and not c.closed %} class="table-danger"{% endif %}>
